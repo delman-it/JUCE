@@ -1266,6 +1266,14 @@ public:
     void becomeKey()
     {
         component.repaint();
+
+        // A view in a window it doesn't own (a plug-in's, in its host's window) stays the window's first responder
+        // while the window isn't key, so it isn't sent becomeFirstResponder when the window is key again, and
+        // resignKey() took its component's keyboard focus away. Give the focus back, so that keys reach the
+        // component that had them, not only the view's top component
+        if (isSharedWindow)
+            if (auto* w = [view window]; w != nil && [w firstResponder] == view)
+                viewFocusGain();
     }
 
     void resignKey()

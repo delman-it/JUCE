@@ -731,14 +731,6 @@ public:
         if (! Process::isForegroundProcess())
             Process::makeForegroundProcess();
 
-        // A view in a window it doesn't own may be shown by a host that doesn't make its window key, or its view the
-        // first responder, on a click (Logic Pro's plug-in windows): then the keys go to the host, and a click on the
-        // component that already has the focus never asks for them again. Ask for them, as giving a component the
-        // focus does, so that the keys reach the plug-in once it is clicked
-        if (isSharedWindow && canBecomeKeyWindow())
-            if (auto* w = [view window]; w != nil && (! [w isKeyWindow] || [w firstResponder] != view))
-                grabFocus();
-
         ModifierKeys::currentModifiers = ModifierKeys::getCurrentModifiers().withFlags (getModifierForButtonNumber ([ev buttonNumber]));
         sendMouseEvent (ev);
     }

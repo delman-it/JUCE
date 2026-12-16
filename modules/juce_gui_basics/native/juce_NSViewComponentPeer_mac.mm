@@ -312,6 +312,12 @@ public:
     {
         scopedObservers.clear();
 
+        // The view's owner goes before the view leaves its window, so its resignFirstResponder no longer reaches this
+        // peer: forget it as the focused one here, or a peer made later at the same address takes itself for focused
+        // and never gives its component the keyboard (a plug-in window closed and opened again)
+        if (currentlyFocusedPeer == this)
+            currentlyFocusedPeer = nullptr;
+
         setOwner (view, nullptr);
 
         if ([view superview] != nil)

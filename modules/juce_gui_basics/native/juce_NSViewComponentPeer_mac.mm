@@ -1274,23 +1274,6 @@ public:
         if (isSharedWindow)
             if (auto* w = [view window]; w != nil && [w firstResponder] == view)
                 viewFocusGain();
-
-        // The host's window chosen (Logic Pro's plug-in window, a click on its header) makes the plug-in the one the
-        // keys are for, but the host may keep its window's first responder for itself: take it, unless the host is
-        // editing text there, or a native view inside this one has it
-        if (isSharedWindow && canBecomeKeyWindow())
-        {
-            if (auto* w = [view window]; w != nil && [w firstResponder] != view)
-            {
-                const id responder = [w firstResponder];
-                const auto isOwnOrEditing = [responder isKindOfClass: [NSText class]]
-                                         || ([responder isKindOfClass: [NSView class]]
-                                             && [(NSView*) responder isDescendantOf: view]);
-
-                if (! isOwnOrEditing)
-                    [w makeFirstResponder: view];
-            }
-        }
     }
 
     void resignKey()

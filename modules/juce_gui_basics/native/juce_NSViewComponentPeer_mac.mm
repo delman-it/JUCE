@@ -1477,6 +1477,7 @@ public:
         if (auto* currentWindow = [view window])
         {
             windowObservers.emplace_back (view, dismissModalsSelector, NSWindowWillMoveNotification, currentWindow);
+            windowObservers.emplace_back (view, hostWindowWillMoveSelector, NSWindowWillMoveNotification, currentWindow);
             windowObservers.emplace_back (view, dismissModalsSelector, NSWindowWillMiniaturizeNotification, currentWindow);
             windowObservers.emplace_back (view, becomeKeySelector, NSWindowDidBecomeKeyNotification, currentWindow);
             windowObservers.emplace_back (view, resignKeySelector, NSWindowDidResignKeyNotification, currentWindow);
@@ -1528,6 +1529,32 @@ public:
         // first key pressed went to the host, and only that made it so. Make it so as it opens
         if ([w isKeyWindow] && [NSApp keyWindow] != w)
             [w makeKeyWindow];
+        else
+            makeHostWindowKey();
+    }
+
+    // A host's window that opens, or that the musician moves by its title bar, without becoming key (Ableton Live's
+    // plug-in window, while Live's own window keeps the keys until a click in the plug-in) is made key while the host
+    // is the active app, so the keys go to the view in it. Never while the host edits text in its window
+    void makeHostWindowKey()
+    {
+        auto* w = [view window];
+
+        if (! isSharedWindow || w == nil || [w isKeyWindow] || ! [w isVisible] || ! [NSApp isActive]
+            || ! canBecomeKeyWindow() || ! [w canBecomeKeyWindow] || [[w firstResponder] isKindOfClass: [NSText class]])
+            return;
+
+        [w makeKeyWindow];
+
+        const id responder = [w firstResponder];
+
+        if (responder != view && ! ([responder isKindOfClass: [NSView class]] && [(NSView*) responder isDescendantOf: view]))
+            [w makeFirstResponder: view];
+    }
+
+    void hostWindowWillMove()
+    {
+        makeHostWindowKey();
     }
 
     void dismissModals()
@@ -2051,6 +2078,7 @@ public:
 
     JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wundeclared-selector")
     static inline const auto dismissModalsSelector  = @selector (dismissModals);
+    static inline const auto hostWindowWillMoveSelector = @selector (hostWindowWillMove);
     static inline const auto frameChangedSelector   = @selector (frameChanged:);
     static inline const auto asyncMouseDownSelector = @selector (asyncMouseDown:);
     static inline const auto asyncMouseUpSelector   = @selector (asyncMouseUp:);
@@ -2493,6 +2521,7 @@ struct JuceNSViewClass final : public NSViewComponentPeerWrapper<ObjCClass<NSVie
         });
 
         addMethod (NSViewComponentPeer::dismissModalsSelector,  [] (id self, SEL)                    { callOnOwner (self, &NSViewComponentPeer::dismissModals); });
+        addMethod (NSViewComponentPeer::hostWindowWillMoveSelector, [] (id self, SEL)                { callOnOwner (self, &NSViewComponentPeer::hostWindowWillMove); });
         addMethod (NSViewComponentPeer::frameChangedSelector,   [] (id self, SEL, NSNotification*)   { callOnOwner (self, &NSViewComponentPeer::redirectMovedOrResized); });
         addMethod (NSViewComponentPeer::becomeKeySelector,      [] (id self, SEL)                    { callOnOwner (self, &NSViewComponentPeer::becomeKey); });
         addMethod (NSViewComponentPeer::resignKeySelector,      [] (id self, SEL)                    { callOnOwner (self, &NSViewComponentPeer::resignKey); });

@@ -927,6 +927,8 @@ public:
 
     void redirectMouseDown (NSEvent* ev)
     {
+        claimingKeysAtOpening = false;
+
         if (! Process::isForegroundProcess())
             Process::makeForegroundProcess();
 
@@ -1472,7 +1474,49 @@ public:
             windowObservers.emplace_back (view, dismissModalsSelector, NSWindowWillMiniaturizeNotification, currentWindow);
             windowObservers.emplace_back (view, becomeKeySelector, NSWindowDidBecomeKeyNotification, currentWindow);
             windowObservers.emplace_back (view, resignKeySelector, NSWindowDidResignKeyNotification, currentWindow);
+
+            claimingKeysAtOpening = isSharedWindow;
+            claimKeysSoon();
         }
+    }
+
+    // A view in a window it doesn't own takes the keys as it opens there. A host's wrapper around it may take its
+    // window's first responder after the view did (Logic Pro, hosting a plug-in in another process, gives it to
+    // Apple's AUViewController, which keeps the keys from the plug-in until a click in it): take it back, once the
+    // wrapper has it, unless the host is editing text there. It stops at the first click in the view, or once taken
+    // back from the wrapper, so it never fights the host
+    void claimKeysSoon()
+    {
+        if (! claimingKeysAtOpening)
+            return;
+
+        MessageManager::callAsync ([ref = WeakReference<NSViewComponentPeer> (this)]
+        {
+            if (ref != nullptr)
+                ref->claimKeysAtOpening();
+        });
+    }
+
+    void claimKeysAtOpening()
+    {
+        auto* w = [view window];
+
+        if (! claimingKeysAtOpening || w == nil || ! canBecomeKeyWindow())
+            return;
+
+        const id responder = [w firstResponder];
+
+        if (responder == view || ([responder isKindOfClass: [NSView class]] && [(NSView*) responder isDescendantOf: view]))
+            return;
+
+        if ([responder isKindOfClass: [NSText class]])
+        {
+            claimingKeysAtOpening = false;
+            return;
+        }
+
+        claimingKeysAtOpening = ! takenBackOnce;
+        [w makeFirstResponder: view];
     }
 
     void dismissModals()
@@ -1963,6 +2007,7 @@ public:
     };
 
     NSWindow* window = nil;
+    bool claimingKeysAtOpening = false, takenBackOnce = false;
     NSView* view = nil;
     WeakReference<Component> safeComponent;
     const bool isSharedWindow = false;
@@ -2426,6 +2471,13 @@ struct JuceNSViewClass final : public NSViewComponentPeerWrapper<ObjCClass<NSVie
         addMethod (@selector (resignFirstResponder), [] (id self, SEL)
         {
             callOnOwner (self, &NSViewComponentPeer::viewFocusLoss);
+
+            if (auto* owner = getOwner (self); owner != nullptr && owner->claimingKeysAtOpening)
+            {
+                owner->takenBackOnce = true;
+                owner->claimKeysSoon();
+            }
+
             return YES;
         });
 

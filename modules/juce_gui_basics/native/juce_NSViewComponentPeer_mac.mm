@@ -1294,17 +1294,22 @@ public:
 
         const id responder = [w firstResponder];
 
-        if (responder == view || ([responder isKindOfClass: [NSView class]] && [(NSView*) responder isDescendantOf: view]))
-            return;
-
         if ([responder isKindOfClass: [NSText class]])
         {
             claimingKeysAtOpening = false;
             return;
         }
 
-        claimingKeysAtOpening = ! takenBackOnce;
-        [w makeFirstResponder: view];
+        if (responder != view && ! ([responder isKindOfClass: [NSView class]] && [(NSView*) responder isDescendantOf: view]))
+        {
+            claimingKeysAtOpening = ! takenBackOnce;
+            [w makeFirstResponder: view];
+        }
+
+        // A window shown for another process (Logic Pro's) is key there but not yet its own process's key window: the
+        // first key pressed went to the host, and only that made it so. Make it so as it opens
+        if ([w isKeyWindow] && [NSApp keyWindow] != w)
+            [w makeKeyWindow];
     }
 
     void dismissModals()

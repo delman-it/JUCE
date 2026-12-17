@@ -726,7 +726,7 @@ private:
                         return handlerRole == AccessibilityRole::popupMenu;
 
                     if (selector == @selector (accessibilityOrientation))
-                        return handlerRole == AccessibilityRole::scrollBar;
+                        return handlerRole == AccessibilityRole::scrollBar || handlerRole == AccessibilityRole::slider;
 
                     if (selector == @selector (isAccessibilityExpanded))
                         return currentState.isExpandable();

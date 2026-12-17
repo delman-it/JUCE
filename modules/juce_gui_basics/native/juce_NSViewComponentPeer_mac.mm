@@ -1540,9 +1540,22 @@ public:
     {
         auto* w = [view window];
 
-        if (! isSharedWindow || w == nil || [w isKeyWindow] || ! [w isVisible] || ! [NSApp isActive]
-            || ! canBecomeKeyWindow() || ! [w canBecomeKeyWindow] || [[w firstResponder] isKindOfClass: [NSText class]])
+        if (! isSharedWindow || w == nil || [w isKeyWindow] || ! [NSApp isActive]
+            || [[w firstResponder] isKindOfClass: [NSText class]])
             return;
+
+        // The host may show its window a moment after the view is in it (Ableton Live): look again soon, for up to 2 s
+        if (! [w isVisible] || ! canBecomeKeyWindow() || ! [w canBecomeKeyWindow])
+        {
+            if (hostWindowLooksLeft-- > 0)
+                Timer::callAfterDelay (50, [ref = WeakReference<NSViewComponentPeer> (this)]
+                {
+                    if (ref != nullptr)
+                        ref->makeHostWindowKey();
+                });
+
+            return;
+        }
 
         [w makeKeyWindow];
 
@@ -1572,8 +1585,14 @@ public:
         // resignKey() took its component's keyboard focus away. Give the focus back, so that keys reach the
         // component that had them, not only the view's top component
         if (isSharedWindow)
+        {
             if (auto* w = [view window]; w != nil && [w firstResponder] == view)
                 viewFocusGain();
+            // A host's window made key while it is its own first responder (Ableton Live's plug-in window, as the
+            // musician moves it by its title bar) keeps the keys from the view in it: give them to the view
+            else if (w != nil && [w firstResponder] == w && canBecomeKeyWindow())
+                [w makeFirstResponder: view];
+        }
     }
 
     void resignKey()
@@ -2046,6 +2065,7 @@ public:
 
     NSWindow* window = nil;
     bool claimingKeysAtOpening = false, takenBackOnce = false;
+    int hostWindowLooksLeft = 40;
     NSView* view = nil;
     WeakReference<Component> safeComponent;
     const bool isSharedWindow = false;

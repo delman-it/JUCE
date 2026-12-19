@@ -1894,7 +1894,7 @@ public:
 
     void dismissPendingTextInput() override
     {
-        ComponentPeer::dismissPendingTextInput();
+        closeInputMethodContext();
         tellAppKitTextInputChanged();
     }
 

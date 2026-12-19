@@ -1842,6 +1842,9 @@ public:
     //==============================================================================
     void viewFocusGain()
     {
+        if (reassertingFirstResponder)
+            return;
+
         if (currentlyFocusedPeer != this)
         {
             if (ComponentPeer::isValidPeer (currentlyFocusedPeer))
@@ -1854,6 +1857,9 @@ public:
 
     void viewFocusLoss()
     {
+        if (reassertingFirstResponder)
+            return;
+
         if (currentlyFocusedPeer == this)
         {
             currentlyFocusedPeer = nullptr;
@@ -1881,7 +1887,36 @@ public:
         }
     }
 
-    void textInputRequired (Point<int>, TextInputTarget&) override {}
+    void textInputRequired (Point<int>, TextInputTarget&) override
+    {
+        tellAppKitTextInputChanged();
+    }
+
+    void dismissPendingTextInput() override
+    {
+        ComponentPeer::dismissPendingTextInput();
+        tellAppKitTextInputChanged();
+    }
+
+    // AppKit works out whether a view takes typed text (its input context) as the window's first responder changes, and
+    // a host showing the view from another process (Logic Pro, hosting an AU out of process) passes plain typed keys to
+    // it only while it does; otherwise they stay the host's key commands. A text field inside the view taking or
+    // leaving the keyboard changes nothing AppKit sees, so the view gives up the first responder and takes it back,
+    // with the component's keyboard focus left as it is
+    void tellAppKitTextInputChanged()
+    {
+        if (! isSharedWindow || reassertingFirstResponder)
+            return;
+
+        auto* w = [view window];
+
+        if (w == nil || [w firstResponder] != view)
+            return;
+
+        const ScopedValueSetter<bool> reasserting { reassertingFirstResponder, true };
+        [w makeFirstResponder: nil];
+        [w makeFirstResponder: view];
+    }
 
     void closeInputMethodContext() override
     {
@@ -2018,7 +2053,7 @@ public:
     };
 
     NSWindow* window = nil;
-    bool claimingKeysAtOpening = false, takenBackOnce = false;
+    bool claimingKeysAtOpening = false, takenBackOnce = false, reassertingFirstResponder = false;
     NSView* view = nil;
     WeakReference<Component> safeComponent;
     const bool isSharedWindow = false;
@@ -2483,7 +2518,7 @@ struct JuceNSViewClass final : public NSViewComponentPeerWrapper<ObjCClass<NSVie
         {
             callOnOwner (self, &NSViewComponentPeer::viewFocusLoss);
 
-            if (auto* owner = getOwner (self); owner != nullptr && owner->claimingKeysAtOpening)
+            if (auto* owner = getOwner (self); owner != nullptr && owner->claimingKeysAtOpening && ! owner->reassertingFirstResponder)
             {
                 owner->takenBackOnce = true;
                 owner->claimKeysSoon();

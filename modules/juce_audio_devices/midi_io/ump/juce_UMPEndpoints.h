@@ -203,6 +203,8 @@ private:
     Endpoints();
 
     std::unique_ptr<Impl> impl;
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE (Endpoints)
 };
 
 }

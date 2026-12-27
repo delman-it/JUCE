@@ -259,13 +259,31 @@ public:
     static auto& get()
     {
         static MidiDeviceListConnectionBroadcaster result;
+        result.listenToCurrentEndpoints();
         return result;
     }
 
 private:
     MidiDeviceListConnectionBroadcaster()
     {
-        ump::Endpoints::getInstance()->addListener (*this);
+        listenToCurrentEndpoints();
+    }
+
+    /*  This object lives as long as the process, but the Endpoints instance is deleted when JUCE shuts
+        down, and another is made if JUCE is started again. This happens when a host removes the last
+        instance of a plugin, and then adds another.
+    */
+    void listenToCurrentEndpoints()
+    {
+        if (listenedTo != nullptr)
+            return;
+
+        listenedTo = ump::Endpoints::getInstance();
+        listenedTo->addListener (*this);
+
+        // The cached list, and any update whose message was lost during shutdown, belong to the old instance
+        endpoints.reset();
+        cancelPendingUpdate();
     }
 
     static std::optional<String> findNameForGroup (uint8_t group, ump::IOKind kind, Span<const ump::Block> blocks)
@@ -356,6 +374,7 @@ private:
         return stream.toString();
     }
 
+    WeakReference<ump::Endpoints> listenedTo;
     std::optional<Endpoints> endpoints;
     std::map<MidiDeviceListConnection::Key, std::function<void()>> callbacks;
     MidiDeviceListConnection::Key key = 0;

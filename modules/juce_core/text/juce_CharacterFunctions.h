@@ -403,6 +403,9 @@ public:
         }
         else if (extraExponent > 0)
         {
+            if (extraExponent > std::numeric_limits<double>::max_exponent10 + 1)
+                return isNegative ? -inf : inf;
+
             *writePtr++ = 'e';
             writeExponentDigits (extraExponent, writePtr);
         }

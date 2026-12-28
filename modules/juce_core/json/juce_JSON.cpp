@@ -264,8 +264,21 @@ struct JSONParser
     {
         auto originalPos = currentLocation;
 
-        int64 intValue = readChar() - '0';
-        jassert (intValue >= 0 && intValue < 10);
+        // The size of the largest whole number that an int64 can hold with this sign
+        const auto largestMagnitude = (uint64) std::numeric_limits<int64>::max() + (isNegative ? 1 : 0);
+
+        const auto firstDigit = (int64) readChar() - '0';
+        jassert (firstDigit >= 0 && firstDigit < 10);
+
+        auto magnitude = (uint64) firstDigit;
+        auto fitsInt64 = true;
+
+        const auto readAsDouble = [&]
+        {
+            currentLocation = originalPos;
+            const auto asDouble = CharacterFunctions::readDoubleValue (currentLocation);
+            return var (isNegative ? -asDouble : asDouble);
+        };
 
         for (;;)
         {
@@ -275,20 +288,23 @@ struct JSONParser
 
             if (isPositiveAndBelow (digit, 10))
             {
-                intValue = intValue * 10 + digit;
+                fitsInt64 = fitsInt64 && magnitude <= (largestMagnitude - (uint64) digit) / 10;
+
+                if (fitsInt64)
+                    magnitude = magnitude * 10 + (uint64) digit;
+
                 continue;
             }
 
             if (c == 'e' || c == 'E' || c == '.')
-            {
-                currentLocation = originalPos;
-                auto asDouble = CharacterFunctions::readDoubleValue (currentLocation);
-                return var (isNegative ? -asDouble : asDouble);
-            }
+                return readAsDouble();
 
             if (CharacterFunctions::isWhitespace (c)
                  || c == ',' || c == '}' || c == ']' || c == 0)
             {
+                if (! fitsInt64)
+                    return readAsDouble();
+
                 currentLocation = lastPos;
                 break;
             }
@@ -296,10 +312,10 @@ struct JSONParser
             throwError ("Syntax error in number", lastPos);
         }
 
-        auto correctedValue = isNegative ? -intValue : intValue;
+        const auto correctedValue = (int64) (isNegative ? (uint64) 0 - magnitude : magnitude);
 
-        return (intValue >> 31) != 0 ? var (correctedValue)
-                                     : var ((int) correctedValue);
+        return (magnitude >> 31) != 0 ? var (correctedValue)
+                                      : var ((int) correctedValue);
     }
 
     var parseObject()

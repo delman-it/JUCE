@@ -370,6 +370,10 @@ public:
                     break;
             }
 
+            // Far outside a double's range, yet small enough that neither one more digit nor
+            // adding extraExponent can overflow: an exponent this large takes no more digits
+            constexpr auto largeExponent = std::numeric_limits<int>::max() / 20;
+
             int exponent = 0;
             const auto startOfExponentDigits = text;
 
@@ -377,7 +381,7 @@ public:
             {
                 auto digit = (int) text.getAndAdvance() - '0';
 
-                if (digit != 0 || exponent != 0)
+                if (exponent < largeExponent)
                     exponent = (exponent * 10) + digit;
             }
 

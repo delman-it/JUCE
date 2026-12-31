@@ -333,7 +333,14 @@ void TextEditor::setReadOnly (bool shouldBeReadOnly)
 
 void TextEditor::setClicksOutsideDismissVirtualKeyboard (bool newValue)
 {
-    clicksOutsideDismissVirtualKeyboard = newValue;
+    if (std::exchange (clicksOutsideDismissVirtualKeyboard, newValue) == newValue)
+        return;
+
+    // While any global listener is registered, Desktop polls the mouse position at least 10 times a second
+    if (newValue)
+        globalMouseListener = std::make_unique<GlobalMouseListener> (*this);
+    else
+        globalMouseListener.reset();
 }
 
 bool TextEditor::isReadOnly() const noexcept
@@ -343,7 +350,7 @@ bool TextEditor::isReadOnly() const noexcept
 
 bool TextEditor::isTextInputActive() const
 {
-    return ! isReadOnly() && (! clicksOutsideDismissVirtualKeyboard || globalMouseListener.lastMouseDownInEditor());
+    return ! isReadOnly() && (! clicksOutsideDismissVirtualKeyboard || globalMouseListener->lastMouseDownInEditor());
 }
 
 void TextEditor::setReturnKeyStartsNewLine (bool shouldStartNewLine)

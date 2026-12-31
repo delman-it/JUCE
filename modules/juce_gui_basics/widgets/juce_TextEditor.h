@@ -807,7 +807,7 @@ private:
     TextHolderComponent* textHolder;
     BorderSize<int> borderSize { 1, 1, 1, 3 };
     Justification justification { Justification::topLeft };
-    const GlobalMouseListener globalMouseListener { *this };
+    std::unique_ptr<GlobalMouseListener> globalMouseListener; // only while clicksOutsideDismissVirtualKeyboard
 
     bool readOnly = false;
     bool caretVisible = true;

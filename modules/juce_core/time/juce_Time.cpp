@@ -260,8 +260,7 @@ uint32 Time::getMillisecondCounter() noexcept
 
 uint32 Time::getApproximateMillisecondCounter() noexcept
 {
-    auto t = TimeHelpers::lastMSCounterValue.get();
-    return t == 0 ? getMillisecondCounter() : t;
+    return getMillisecondCounter();
 }
 
 void Time::waitForMillisecondCounter (uint32 targetTime) noexcept

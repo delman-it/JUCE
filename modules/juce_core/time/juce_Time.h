@@ -353,12 +353,10 @@ public:
     */
     static void waitForMillisecondCounter (uint32 targetTime) noexcept;
 
-    /** Less-accurate but faster version of getMillisecondCounter().
+    /** Returns the same value as getMillisecondCounter().
 
-        This will return the last value that getMillisecondCounter() returned, so doesn't
-        need to make a system call, but is less accurate - it shouldn't be more than
-        100ms away from the correct time, though, so is still accurate enough for a
-        lot of purposes.
+        It used to return the last value that getMillisecondCounter() returned, which a
+        timer thread kept within 100ms of the correct time by waking 10 times a second.
 
         @see getMillisecondCounter
     */

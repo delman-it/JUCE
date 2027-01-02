@@ -119,9 +119,8 @@ private:
                 }
             }
 
-            // don't wait for too long because running this loop also helps keep the
-            // Time::getApproximateMillisecondTimer value stay up-to-date
-            wait (jlimit (1, 100, timeUntilFirstTimer));
+            // a timer that's added or changed meanwhile notifies this thread
+            wait (jmax (1, timeUntilFirstTimer));
         }
     }
 

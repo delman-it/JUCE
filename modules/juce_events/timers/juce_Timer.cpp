@@ -86,17 +86,16 @@ public:
 private:
     void run() override
     {
-        auto lastTime = Time::getMillisecondCounter();
+        {
+            const LockType::ScopedLockType sl (lock);
+            lastTime = Time::getMillisecondCounter();
+        }
+
         ReferenceCountedObjectPtr<CallTimersMessage> messageToSend (new CallTimersMessage());
 
         while (! threadShouldExit())
         {
-            auto now = Time::getMillisecondCounter();
-            auto elapsed = (int) (now >= lastTime ? (now - lastTime)
-                                                  : (std::numeric_limits<uint32>::max() - (lastTime - now)));
-            lastTime = now;
-
-            auto timeUntilFirstTimer = getTimeUntilFirstTimer (elapsed);
+            auto timeUntilFirstTimer = getTimeUntilFirstTimer();
 
             if (timeUntilFirstTimer <= 0)
             {
@@ -119,7 +118,7 @@ private:
                 }
             }
 
-            // a timer that's added or changed meanwhile notifies this thread
+            // a timer that's added meanwhile, or due sooner, notifies this thread
             wait (jmax (1, timeUntilFirstTimer));
         }
     }
@@ -165,6 +164,7 @@ private:
         jassert (std::none_of (timers.begin(), timers.end(),
                                [t] (TimerCountdown i) { return i.timer == t; }));
 
+        updateCountdowns();
         auto pos = timers.size();
 
         timers.push_back ({ t, t->getTimerInterval() });
@@ -199,6 +199,7 @@ private:
         jassert (pos < timers.size());
         jassert (timers[pos].timer == t);
 
+        updateCountdowns();
         const auto lastCountdown = timers[pos].countdownMs;
         const auto newCountdown = t->getTimerInterval();
 
@@ -207,11 +208,14 @@ private:
             timers[pos].countdownMs = newCountdown;
 
             if (newCountdown > lastCountdown)
-                shuffleTimerBackInQueue (pos);
+            {
+                shuffleTimerBackInQueue (pos); // no sooner than the thread wakes anyway
+            }
             else
+            {
                 shuffleTimerForwardInQueue (pos);
-
-            notify();
+                notify();
+            }
         }
     }
 
@@ -224,6 +228,7 @@ private:
     };
 
     std::vector<TimerCountdown> timers;
+    uint32 lastTime = Time::getMillisecondCounter(); // when the countdowns were last updated
     bool isShuttingDown = false;
 
     WaitableEvent callbackArrived;
@@ -289,17 +294,26 @@ private:
         }
     }
 
-    int getTimeUntilFirstTimer (int numMillisecsElapsed)
+    // Called with the lock held. The thread may sleep for long, so a countdown that starts
+    // meanwhile must not have the time before it taken off when the thread wakes.
+    void updateCountdowns()
+    {
+        const auto now = Time::getMillisecondCounter();
+        const auto elapsed = (int) (now >= lastTime ? (now - lastTime)
+                                                    : (std::numeric_limits<uint32>::max() - (lastTime - now)));
+        lastTime = now;
+
+        for (auto& t : timers)
+            t.countdownMs -= elapsed;
+    }
+
+    int getTimeUntilFirstTimer()
     {
         const LockType::ScopedLockType sl (lock);
 
-        if (timers.empty())
-            return 1000;
+        updateCountdowns();
 
-        for (auto& t : timers)
-            t.countdownMs -= numMillisecsElapsed;
-
-        return timers.front().countdownMs;
+        return timers.empty() ? 1000 : timers.front().countdownMs;
     }
 
     //==============================================================================
